@@ -95,6 +95,15 @@ if not os.path.exists(out_idle):
     p.stdin.close(); p.wait(); log("idle written")
 # ---- talking ----
 d,frames=prep(talk_clip,True)
+if os.environ.get("WG_IDLE_ONLY"):                         # cloud lip sync: just publish the sharp body loop for Kaggle
+    hd=os.environ.get("WG_HD_OUT")
+    if hd:
+        H,W=frames[0].shape[:2]
+        p=subprocess.Popen([FFMPEG,"-y","-v","error","-f","rawvideo","-pix_fmt","bgr24","-s",f"{W}x{H}","-r",str(SRC_FPS),"-i","-",
+            "-c:v","libx264","-pix_fmt","yuv420p","-crf","14","-preset","veryfast",os.path.abspath(hd)],stdin=subprocess.PIPE)
+        for f in frames: p.stdin.write(np.ascontiguousarray(f).tobytes())
+        p.stdin.close(); p.wait(); log("hd loop written",hd)
+    sys.exit(0)
 if not os.environ.get("WG_CHILD"):                         # render in a fresh process (clean torch/OpenMP state after prep)
     del frames, idle; log("render in fresh process")
     sys.exit(subprocess.run([sys.executable,os.path.abspath(sys.argv[0]) if os.path.isabs(sys.argv[0]) else os.path.join(here,os.path.basename(sys.argv[0])),wav,talk_clip,idle_clip,out_talk,out_idle],env={**os.environ,"WG_CHILD":"1"}).returncode)
