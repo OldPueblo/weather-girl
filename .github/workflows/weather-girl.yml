@@ -1,6 +1,11 @@
 name: weather-girl
 on:
   workflow_dispatch:
+    inputs:
+      v2:
+        description: "Test the sharper v2 renderer (writes to /v2, live files untouched)"
+        type: boolean
+        default: false
   schedule:
     - cron: "0 13,16,19,22,1,4 * * *"    # 6, 9, 12, 3, 6, 9 Tucson
     - cron: "30 14,17,20,23,2 * * *"    # 7:30, 10:30, 1:30, 4:30, 7:30 Tucson
@@ -9,7 +14,7 @@ concurrency: { group: weather-girl, cancel-in-progress: false }
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 85
     environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
     steps:
       - uses: actions/checkout@v4
@@ -19,14 +24,18 @@ jobs:
         run: |
           sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg > /dev/null
           pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install -q "diffusers==0.30.2" "transformers==4.39.2" "accelerate==0.28.0" "huggingface_hub==0.25.2" librosa einops opencv-python-headless "numpy<2" soundfile
+          pip install -q "diffusers==0.30.2" "transformers==4.39.2" "accelerate==0.28.0" "huggingface_hub==0.25.2" librosa einops opencv-python-headless "numpy<2" soundfile spandrel gdown
           python -m venv ~/kv && ~/kv/bin/pip install -q kokoro-onnx==0.6.1 soundfile
           git clone -q --depth 1 https://github.com/TMElyralab/MuseTalk.git $HOME/MuseTalk
       - uses: actions/cache@v4
-        with: { path: ~/wgmodels, key: wg-models-v1 }
+        with: { path: ~/wgmodels, key: wg-models-v2 }
+      - uses: actions/cache@v4
+        with:
+          path: ~/wgprep
+          key: wg-prep-v2-${{ hashFiles('engine/talk_src.mp4', 'engine/idle_src.mp4') }}
       - name: Models
         run: |
-          mkdir -p ~/wgmodels
+          mkdir -p ~/wgmodels/mt/face-parse-bisent
           python - <<'PY'
           import os
           from huggingface_hub import hf_hub_download as d
@@ -38,15 +47,25 @@ jobs:
           cd ~/wgmodels
           [ -f kokoro.onnx ] || curl -sL -o kokoro.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
           [ -f voices.bin ] || curl -sL -o voices.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+          [ -f RealESRGAN_x2plus.pth ] || curl -sL -o RealESRGAN_x2plus.pth https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth
+          [ -f mt/face-parse-bisent/resnet18-5c106cde.pth ] || curl -sL -o mt/face-parse-bisent/resnet18-5c106cde.pth https://download.pytorch.org/models/resnet18-5c106cde.pth
+          [ -s mt/face-parse-bisent/79999_iter.pth ] || gdown -q --id 154JgKpzCPW82qINcVieuPH3fZ2e0P812 -O mt/face-parse-bisent/79999_iter.pth || echo "face parsing weights unavailable"
           ln -sfn ~/wgmodels/mt $HOME/MuseTalk/models
       - name: Record and render
-        env: { MT_DIR: /home/runner/MuseTalk, FACE_JSON: /home/runner/work/weather-girl/weather-girl/engine/face.json }
+        env: { MT_DIR: /home/runner/MuseTalk, FPS: "19" }
         run: |
-          mkdir -p site
+          mkdir -p site/v2
           ~/kv/bin/python engine/report.py site/latest.wav ~/wgmodels
-          python engine/render_move.py site/latest.wav engine/talk_src.mp4 engine/talk_track.json site/talk.mp4
-          cp engine/face.json site/face.json; cp engine/idle_stacked.mp4 site/idle.mp4; cp index.html site/
-          rm site/latest.wav; ls -la site
+          if [ "${{ inputs.v2 }}" = "true" ]; then
+            mv site/latest.json site/v2/latest.json
+            for f in latest.json talk.mp4 idle.mp4 face.json; do curl -sfL -o site/$f https://oldpueblo.github.io/weather-girl/$f || true; done
+            python engine/render_move.py site/latest.wav engine/talk_src.mp4 engine/idle_src.mp4 site/v2/talk.mp4 site/v2/idle.mp4
+          else
+            python engine/render_move_v1.py site/latest.wav engine/talk_src.mp4 engine/talk_track.json site/talk.mp4
+            cp engine/face.json site/face.json; cp engine/idle_stacked.mp4 site/idle.mp4
+          fi
+          cp index.html site/
+          rm site/latest.wav; ls -laR site
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
       - id: deploy
