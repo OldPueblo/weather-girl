@@ -97,7 +97,7 @@ if not os.path.exists(out_idle):
 d,frames=prep(talk_clip,True)
 if not os.environ.get("WG_CHILD"):                         # render in a fresh process (clean torch/OpenMP state after prep)
     del frames, idle; log("render in fresh process")
-    sys.exit(subprocess.run([sys.executable,os.path.abspath(sys.argv[0]) if os.path.isabs(sys.argv[0]) else os.path.join(here,os.path.basename(sys.argv[0])),*sys.argv[1:]],env={**os.environ,"WG_CHILD":"1"}).returncode)
+    sys.exit(subprocess.run([sys.executable,os.path.abspath(sys.argv[0]) if os.path.isabs(sys.argv[0]) else os.path.join(here,os.path.basename(sys.argv[0])),wav,talk_clip,idle_clip,out_talk,out_idle],env={**os.environ,"WG_CHILD":"1"}).returncode)
 import faulthandler; faulthandler.dump_traceback_later(300,repeat=True)
 boxes=json.load(open(d+"/boxes.json")); N=len(frames)
 masks=crops=None
