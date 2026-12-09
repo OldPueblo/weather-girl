@@ -19,7 +19,7 @@ jobs:
         run: |
           sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg > /dev/null
           pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install -q "diffusers==0.30.2" "transformers==4.39.2" "accelerate==0.28.0" "huggingface_hub==0.25.2" librosa einops opencv-python-headless "numpy<2" kokoro-onnx soundfile
+          pip install -q "diffusers==0.30.2" "transformers==4.39.2" "accelerate==0.28.0" "huggingface_hub==0.25.2" librosa einops opencv-python-headless "numpy<2" kokoro-onnx==0.6.1 soundfile
           git clone -q --depth 1 https://github.com/TMElyralab/MuseTalk.git $HOME/MuseTalk
       - uses: actions/cache@v4
         with: { path: ~/wgmodels, key: wg-models-v1 }
