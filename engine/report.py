@@ -15,10 +15,11 @@ def cond(c): return C.get(c,"changeable")
 def n(x): return f"{round(x)}"
 cur=d["current"]; day=d["daily"]
 t=cur["temperature_2m"]; w=cur["wind_speed_10m"]
-greet="Good morning" if now.hour<12 else "Good afternoon" if now.hour<17 else "Good evening"
+gh=(now+dt.timedelta(minutes=25)).hour   # she is heard ~20 min after recording
+greet="Good morning" if gh<12 else "Good afternoon" if gh<17 else "Good evening"
 s=[f"{greet}, Tucson. Right now it's {cond(cur['weather_code'])} and {n(t)} degrees."]
 if w>=15: s.append(f"Winds are picking up, around {n(w)} miles an hour.")
-if now.hour<15:
+if gh<15:
     s.append(f"Today, {cond(day['weather_code'][0])} with a high near {n(day['temperature_2m_max'][0])}, and a low tonight around {n(day['temperature_2m_min'][1])}.")
 else:
     s.append(f"Tonight we drop to about {n(day['temperature_2m_min'][1])}.")
