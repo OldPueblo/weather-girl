@@ -65,7 +65,7 @@ jobs:
             echo "LIP SYNC: Kaggle failed, using MuseTalk fallback"
             python engine/render_move.py site/latest.wav engine/talk_src.mp4 engine/idle_src.mp4 site/v2/talk.mp4 site/v2/idle.mp4
           fi
-          cp index.html site/
+          cp app/* site/                       # the weather app itself (GitHub Pages hosts it; no publish limits)
           rm site/latest.wav; ls -laR site
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
