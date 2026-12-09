@@ -59,7 +59,7 @@ def sbs(f):                                                # [colour | matte]
     x0,y0,x1,y1=CROP; c,a=key(f[y0:y1,x0:x1]); return np.hstack([c,cv2.cvtColor(a,cv2.COLOR_GRAY2BGR)])
 def h(p): return hashlib.sha1(open(p,"rb").read()).hexdigest()[:12]
 def prep(clip,face):
-    d=os.path.join(CACHE,("talk-" if face else "idle-")+h(clip)+"-v3"); os.makedirs(d,exist_ok=True)
+    d=os.path.join(CACHE,("talk-" if face else "idle-")+h(clip)+"-v4"); os.makedirs(d,exist_ok=True)
     fs=None
     if os.path.exists(d+"/done"):
         import glob
@@ -73,13 +73,15 @@ def prep(clip,face):
             json.dump(boxes,open(d+"/boxes.json","w"))
             masks=[];crops=[]
             try:
+                import functools
+                _tl=torch.load; torch.load=functools.partial(_tl,weights_only=False)   # official MuseTalk face-parse weights (legacy format)
                 from musetalk.utils.face_parsing import FaceParsing
                 from musetalk.utils.blending import get_image_prepare_material
                 fp=FaceParsing(left_cheek_width=90,right_cheek_width=90)
                 for f,b in zip(fs,boxes):
                     m,cb=get_image_prepare_material(f,b,upper_boundary_ratio=0.5,expand=1.5,fp=fp,mode="jaw"); masks.append(m); crops.append(cb)
                 np.save(d+"/masks.npy",np.array(masks,dtype=object),allow_pickle=True); json.dump(crops,open(d+"/crops.json","w"))
-                log("face parsing masks ok")
+                torch.load=_tl; log("face parsing masks ok")
             except Exception as e: log("face parsing unavailable, using oval mask:",e)
         open(d+"/done","w").write("1")
         log("prep done",d)
