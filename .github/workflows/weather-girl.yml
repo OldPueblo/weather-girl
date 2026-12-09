@@ -2,8 +2,8 @@ name: weather-girl
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0,30 13-23 * * *"   # 6:00 AM - 4:30 PM Tucson
-    - cron: "0,30 0-5 * * *"     # 5:00 PM - 10:30 PM Tucson
+    - cron: "0,30 13-23 * * *"→ Runs at 0 and 30 minutes past the hour, between 13:00 and 23:59   # 6:00 AM - 4:30 PM Tucson
+    - cron: "0,30 0-5 * * *"→ Runs at 0 and 30 minutes past the hour, between 00:00 and 05:59     # 5:00 PM - 10:30 PM Tucson
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: weather-girl, cancel-in-progress: false }
 jobs:
@@ -40,7 +40,7 @@ jobs:
           [ -f voices.bin ] || curl -sL -o voices.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
           ln -sfn ~/wgmodels/mt $HOME/MuseTalk/models
       - name: Record and render
-        env: { MT_DIR: /home/runner/MuseTalk, FACE_JSON: engine/face.json }
+        env: { MT_DIR: /home/runner/MuseTalk, FACE_JSON: ${{ github.workspace }}/engine/face.json }
         run: |
           mkdir -p site
           ~/kv/bin/python engine/report.py site/latest.wav ~/wgmodels
