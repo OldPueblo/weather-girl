@@ -1,0 +1,5 @@
+<!doctype html><meta name=viewport content="width=device-width"><title>Weather girl feed</title>
+<body style="background:#111;color:#eee;font-family:sans-serif">
+<p id=t>Latest report:</p><video src="latest.mp4" controls playsinline width=312></video>
+<p><a href="latest-preview.mp4" style="color:#8cf">Full preview (manual runs only)</a></p>
+<script>fetch('latest.json').then(r=>r.json()).then(j=>t.textContent=j.made+': '+j.text)</script>
