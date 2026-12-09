@@ -28,7 +28,7 @@ jobs:
           python -m venv ~/kv && ~/kv/bin/pip install -q kokoro-onnx==0.6.1 soundfile
           git clone -q --depth 1 https://github.com/TMElyralab/MuseTalk.git $HOME/MuseTalk
       - uses: actions/cache@v4
-        with: { path: ~/wgmodels, key: wg-models-v2 }
+        with: { path: ~/wgmodels, key: wg-models-v3 }
       - uses: actions/cache@v4
         with:
           path: ~/wgprep
@@ -49,7 +49,10 @@ jobs:
           [ -f voices.bin ] || curl -sL -o voices.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
           [ -f RealESRGAN_x2plus.pth ] || curl -sL -o RealESRGAN_x2plus.pth https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth
           [ -f mt/face-parse-bisent/resnet18-5c106cde.pth ] || curl -sL -o mt/face-parse-bisent/resnet18-5c106cde.pth https://download.pytorch.org/models/resnet18-5c106cde.pth
-          [ -s mt/face-parse-bisent/79999_iter.pth ] || gdown -q --id 154JgKpzCPW82qINcVieuPH3fZ2e0P812 -O mt/face-parse-bisent/79999_iter.pth || echo "face parsing weights unavailable"
+          F=mt/face-parse-bisent/79999_iter.pth
+          [ -s $F ] || gdown -q 154JgKpzCPW82qINcVieuPH3fZ2e0P812 -O $F || true
+          for u in https://huggingface.co/ManyOtherFunctions/face-parse-bisent/resolve/main/79999_iter.pth https://huggingface.co/camenduru/MuseTalk/resolve/main/face-parse-bisent/79999_iter.pth; do [ -s $F ] || curl -fsL -o $F $u || rm -f $F; done
+          ls -la mt/face-parse-bisent || true
           ln -sfn ~/wgmodels/mt $HOME/MuseTalk/models
       - name: Record and render
         env: { MT_DIR: /home/runner/MuseTalk, FPS: "19" }
