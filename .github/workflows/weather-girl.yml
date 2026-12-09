@@ -44,8 +44,8 @@ jobs:
         run: |
           mkdir -p site
           ~/kv/bin/python engine/report.py site/latest.wav ~/wgmodels
-          python engine/render.py site/latest.wav engine/host-hd.png site/latest.mp4 ${{ github.event_name == 'workflow_dispatch' && 'preview' || '' }}
-          cp engine/face.json site/face.json; cp index.html site/
+          python engine/render_move.py site/latest.wav engine/talk_src.mp4 engine/talk_track.json site/talk.mp4
+          cp engine/face.json site/face.json; cp engine/idle_stacked.mp4 site/idle.mp4; cp index.html site/
           rm site/latest.wav; ls -la site
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
