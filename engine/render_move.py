@@ -19,18 +19,36 @@ def read(p):
         fs.append(f)
     return fs[:-1]                                         # last frame == first: seamless loop
 _up=None
-def upscale(fs):
+def esr(img):
     global _up
     if _up is None:
         from spandrel import ModelLoader
         _up=ModelLoader().load_from_file(os.path.expanduser("~/wgmodels/RealESRGAN_x2plus.pth")).model.eval()
-    out=[]
     with torch.no_grad():
-        for i,f in enumerate(fs):
-            x=torch.from_numpy(f[:,:,::-1].copy()).permute(2,0,1)[None].float()/255
-            y=_up(x).clamp(0,1)[0].permute(1,2,0).numpy()[:,:,::-1]
-            out.append((y*255+.5).astype(np.uint8))
-            if i%20==0: log("upscaled",i,"/",len(fs))
+        x=torch.from_numpy(img[:,:,::-1].copy()).permute(2,0,1)[None].float()/255
+        y=_up(x).clamp(0,1)[0].permute(1,2,0).numpy()[:,:,::-1]
+    return (y*255+.5).astype(np.uint8)
+def faces(fs):
+    H,W=fs[0].shape[:2]; det=cv2.FaceDetectorYN.create(os.path.join(here,"yunet.onnx"),"",(W,H),0.6,0.3,5000); B=[]
+    for f in fs:
+        n,fc=det.detect(f); B.append(list(max(fc,key=lambda z:z[14])[:4]) if fc is not None else (B[-1] if B else [W/2-30,40,60,80]))
+    B=np.array(B,float); k=np.array([1,2,3,2,1.]); k/=k.sum()
+    return np.stack([np.convolve(np.r_[B[-2:,i],B[:,i],B[:2,i]],k,"valid") for i in range(4)],1)
+def upscale(fs,S):
+    """2x Lanczos for the whole frame, Real-ESRGAN 2x only on the head region (fast on CPU)."""
+    out=[]; H,W=fs[0].shape[:2]
+    for i,(f,(x,y,w,h)) in enumerate(zip(fs,S)):
+        big=cv2.resize(f,(W*2,H*2),interpolation=cv2.INTER_LANCZOS4)
+        cx,cy=x+w/2,y+h*0.55; r=int(max(w,h)*1.15)
+        x0,y0,x1,y1=max(0,int(cx-r)),max(0,int(cy-r)),min(W,int(cx+r)),min(H,int(cy+r))
+        up=esr(f[y0:y1,x0:x1]); hh,ww=up.shape[:2]
+        m=np.ones((hh,ww),np.float32); e=max(6,ww//10)
+        ramp=np.linspace(0,1,e,dtype=np.float32)
+        m[:e,:]*=ramp[:,None]; m[-e:,:]*=ramp[::-1][:,None]; m[:,:e]*=ramp[None,:]; m[:,-e:]*=ramp[::-1][None,:]
+        reg=big[y0*2:y0*2+hh,x0*2:x0*2+ww].astype(np.float32); m=m[...,None]
+        big[y0*2:y0*2+hh,x0*2:x0*2+ww]=(up*m+reg*(1-m)).astype(np.uint8)
+        out.append(big)
+        if i%20==0: log("upscaled",i,"/",len(fs))
     return out
 def key(f):
     x=f.astype(np.float32); b,g,r=x[...,0],x[...,1],x[...,2]
@@ -41,22 +59,17 @@ def sbs(f):                                                # [colour | matte]
     x0,y0,x1,y1=CROP; c,a=key(f[y0:y1,x0:x1]); return np.hstack([c,cv2.cvtColor(a,cv2.COLOR_GRAY2BGR)])
 def h(p): return hashlib.sha1(open(p,"rb").read()).hexdigest()[:12]
 def prep(clip,face):
-    d=os.path.join(CACHE,("talk-" if face else "idle-")+h(clip)+"-v2"); os.makedirs(d,exist_ok=True)
+    d=os.path.join(CACHE,("talk-" if face else "idle-")+h(clip)+"-v3"); os.makedirs(d,exist_ok=True)
     fs=None
     if os.path.exists(d+"/done"):
         import glob
         fs=[cv2.imread(p) for p in sorted(glob.glob(d+"/*.png"))]
     else:
-        fs=upscale(read(clip))
+        fs0=read(clip); S=faces(fs0); fs=upscale(fs0,S)
         for i,f in enumerate(fs): cv2.imwrite(f"{d}/{i:03d}.png",f)
         if face:
-            H,W=fs[0].shape[:2]; det=cv2.FaceDetectorYN.create(os.path.join(here,"yunet.onnx"),"",(W,H),0.6,0.3,5000)
-            B=[]
-            for f in fs:
-                n,fc=det.detect(f); B.append(max(fc,key=lambda z:z[14])[:4] if fc is not None else (B[-1] if B else [0,0,1,1]))
-            B=np.array(B,float); k=np.array([1,2,3,2,1.]); k/=k.sum()
-            S=np.stack([np.convolve(np.r_[B[-2:,i],B[:,i],B[:2,i]],k,"valid") for i in range(4)],1)
-            boxes=[[int(round(x+REL[0]*w)),int(round(y+REL[1]*hh)),int(round(x+REL[2]*w)),min(H,int(round(y+REL[3]*hh))+10)] for x,y,w,hh in S]
+            H=fs[0].shape[0]
+            boxes=[[int(round(2*(x+REL[0]*w))),int(round(2*(y+REL[1]*hh))),int(round(2*(x+REL[2]*w))),min(H,int(round(2*(y+REL[3]*hh)))+10)] for x,y,w,hh in S]
             json.dump(boxes,open(d+"/boxes.json","w"))
             masks=[];crops=[]
             try:
