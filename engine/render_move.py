@@ -94,7 +94,12 @@ if not os.path.exists(out_idle):
     for f in idle: p.stdin.write(sbs(f).tobytes())
     p.stdin.close(); p.wait(); log("idle written")
 # ---- talking ----
-d,frames=prep(talk_clip,True); boxes=json.load(open(d+"/boxes.json")); N=len(frames)
+d,frames=prep(talk_clip,True)
+if not os.environ.get("WG_CHILD"):                         # render in a fresh process (clean torch/OpenMP state after prep)
+    del frames, idle; log("render in fresh process")
+    sys.exit(subprocess.run([sys.executable,os.path.abspath(sys.argv[0]) if os.path.isabs(sys.argv[0]) else os.path.join(here,os.path.basename(sys.argv[0])),*sys.argv[1:]],env={**os.environ,"WG_CHILD":"1"}).returncode)
+import faulthandler; faulthandler.dump_traceback_later(300,repeat=True)
+boxes=json.load(open(d+"/boxes.json")); N=len(frames)
 masks=crops=None
 if os.path.exists(d+"/masks.npy"): masks=list(np.load(d+"/masks.npy",allow_pickle=True)); crops=json.load(open(d+"/crops.json"))
 from musetalk.utils.utils import load_all_model, datagen
@@ -103,10 +108,12 @@ from musetalk.utils.blending import get_image_blending
 from transformers import WhisperModel
 dev=torch.device("cpu")
 vae,unet,pe=load_all_model(unet_model_path="models/musetalkV15/unet.pth",vae_type="sd-vae",unet_config="models/musetalkV15/musetalk.json",device=dev)
+log("models loaded")
 ap=AudioProcessor(feature_extractor_path="models/whisper")
 wh=WhisperModel.from_pretrained("models/whisper").to(dev).eval()
 feat,ln=ap.get_audio_feature(wav)
 chunks=ap.get_whisper_chunk(feat,dev,unet.model.dtype,wh,ln,fps=FPS,audio_padding_length_left=2,audio_padding_length_right=2)
+log("audio chunks",len(chunks))
 src=[int(i*SRC_FPS/FPS)%N for i in range(len(chunks))]    # body plays at its real speed
 need=sorted(set(src)); lat={}
 for i in need:
