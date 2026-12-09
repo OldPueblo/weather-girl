@@ -14,11 +14,12 @@ open(d + "/kernel-metadata.json", "w").write('{"id":"oldpueblobarbershop/weather
   '"language":"python","kernel_type":"script","is_private":true,"enable_gpu":true,"enable_internet":true,"machine_shape":"NvidiaTeslaT4",'
   '"dataset_sources":[],"competition_sources":[],"kernel_sources":[]}')
 PY
-for i in 1 2 3; do kaggle kernels push -p "$D" && break; sleep 20; done || exit 1
+kaggle --version || exit 1
+OK=0; for i in 1 2 3; do kaggle kernels push -p "$D" && { OK=1; break; }; sleep 20; done; [ $OK = 1 ] || exit 1
 sleep 60
 for i in $(seq 1 90); do                                   # up to ~45 min
   S=$(kaggle kernels status $K 2>&1 | tail -1); echo "[$i] $S"
-  case "$S" in *COMPLETE*|*complete*) break;; *ERROR*|*error*|*CANCEL*|*cancel*) kaggle kernels output $K -p "$OUT" >/dev/null 2>&1; cat "$OUT"/*.log 2>/dev/null | tail -c 3000; exit 1;; esac
+  case "$S" in *COMPLETE*|*complete*) break;; *ERROR*|*rror*|*CANCEL*|*cancel*|*nauthori*|*403*|*401*) kaggle kernels output $K -p "$OUT" >/dev/null 2>&1; cat "$OUT"/*.log 2>/dev/null | tail -c 3000; exit 1;; esac
   sleep 30
 done
 kaggle kernels output $K -p "$OUT" > /dev/null 2>&1
