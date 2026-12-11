@@ -480,7 +480,7 @@ setInterval(refresh,10*60*1000);
 <script>
 /* Weather girl v18: sharper moving presenter (2x upscale, face-outline blending) + full-body lip-synced report */
 (()=>{
-const BASE='https://oldpueblo.github.io/weather-girl/v2/', FRESH_MS=4*3600e3, ASPECT=736/1664;
+const BASE='https://oldpueblo.github.io/weather-girl/v2/', FRESH_MS=12*3600e3, ASPECT=736/1664;
 let city='Tucson';try{const c=JSON.parse(localStorage.getItem('wxCity')||'null');if(c&&c.name)city=c.name}catch(e){}
 const isTuc=/^tucson$/i.test(city);
 const $=id=>document.getElementById(id);
