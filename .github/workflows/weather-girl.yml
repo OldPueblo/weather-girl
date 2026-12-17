@@ -10,7 +10,7 @@ jobs:
   render:
     runs-on: ubuntu-latest
     timeout-minutes: 85
-    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url || steps.deploy1.outputs.page_url }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -69,5 +69,12 @@ jobs:
           rm site/latest.wav; ls -laR site
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
+      - id: deploy1
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Wait before retrying deploy
+        if: steps.deploy1.outcome == 'failure'
+        run: sleep 90
       - id: deploy
+        if: steps.deploy1.outcome == 'failure'
         uses: actions/deploy-pages@v4
