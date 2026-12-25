@@ -158,6 +158,7 @@ header{display:grid!important;grid-template-columns:auto 1fr;grid-template-areas
 header h1{grid-area:title;margin:0;font-size:clamp(24px,7vw,34px);line-height:1.1;overflow-wrap:anywhere}
 header .citybtn{grid-area:btn;justify-self:start}
 header #updated{grid-area:upd;justify-self:end;margin:0!important}
+#voice,label[for=voice]{display:none!important}
 </style>
 </head>
 <body>
@@ -378,44 +379,70 @@ function writeReport(d){
   return text;
 }
 let report='';
-/* Heart voice (Kokoro af_heart) made on the visitor's device, for any city */
+/* Heart voice (Kokoro af_heart) made on the visitor's device, for any city.
+   Runs in a background worker so the page never freezes, and waits until enough
+   of the report is ready that she reads straight through with no gaps. */
 const synth=null;
 const lady=$('lady'),btn=$('speak');
-(()=>{const s=$('voice'),l=document.querySelector('label[for=voice]');if(s)s.style.display='none';if(l)l.style.display='none'})();
-const KJS='https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm';
-let ttsP=null,actx=null,run=0,srcs=[];
-function getTTS(onp){
-  if(!ttsP)ttsP=import(KJS).then(m=>m.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:'wasm',
-    progress_callback:p=>{if(p&&p.status==='progress'&&p.total>5e6)onp&&onp(Math.round(p.loaded/p.total*100))}}))
-    .catch(e=>{ttsP=null;throw e});
-  return ttsP;
-}
-function stopTalking(){run++;srcs.forEach(x=>{try{x.stop()}catch(e){}});srcs=[];lady.classList.remove('talking');btn.textContent='▶ Read it to me';btn.disabled=false}
+const WORKER=`import {KokoroTTS} from 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm';
+let tts=null,cur=0;
+self.onmessage=async e=>{const m=e.data;
+  if(m.type==='cancel'){cur=0;return}
+  cur=m.id;
+  try{
+    if(!tts)tts=await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:'wasm',
+      progress_callback:p=>{if(p&&p.status==='progress'&&p.total>5e6)self.postMessage({type:'progress',p:Math.round(p.loaded/p.total*100)})}});
+    for(let i=0;i<m.parts.length;i++){
+      if(cur!==m.id)return;
+      const t0=performance.now();
+      const a=await tts.generate(m.parts[i],{voice:'af_heart',speed:1});
+      if(cur!==m.id)return;
+      self.postMessage({type:'chunk',id:m.id,i,audio:a.audio,sr:a.sampling_rate,ms:performance.now()-t0},[a.audio.buffer]);
+    }
+    self.postMessage({type:'done',id:m.id});
+  }catch(err){self.postMessage({type:'error',id:m.id,msg:String(err&&err.message||err)})}
+};`;
+let wk=null,actx=null,run=0,srcs=[];
+function worker(){if(!wk)wk=new Worker(URL.createObjectURL(new Blob([WORKER],{type:'text/javascript'})),{type:'module'});return wk}
+function stopTalking(){run++;try{wk&&wk.postMessage({type:'cancel'})}catch(e){}srcs.forEach(x=>{try{x.stop()}catch(e){}});srcs=[];lady.classList.remove('talking');btn.textContent='▶ Read it to me'}
 function sentences(t){return (t.match(/[^.!?]+[.!?]+|[^.!?]+$/g)||[t]).map(x=>x.trim()).filter(Boolean)}
-btn.onclick=async()=>{
-  if(btn.textContent.startsWith('■')||btn.textContent.startsWith('Loading')||btn.textContent.startsWith('Getting')){stopTalking();return}
+btn.onclick=()=>{
+  if(btn.textContent!=='▶ Read it to me'&&!btn.textContent.startsWith('Voice')){stopTalking();return}
   if(!report)return;
   const me=++run;
   try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume();
     const b=actx.createBuffer(1,1,22050),u=actx.createBufferSource();u.buffer=b;u.connect(actx.destination);u.start(0)}catch(e){}
-  btn.textContent='Getting her voice ready…';
-  let tts;
-  try{tts=await getTTS(p=>{if(me===run)btn.textContent='Loading her voice… '+p+'%'})}
-  catch(e){if(me===run){stopTalking();btn.textContent='Voice didn’t load. Tap to try again'}return}
-  if(me!==run)return;
+  btn.textContent='Getting her report ready…';
   const parts=sentences(report.replace(/Tucson/g,'Toosahn'));
-  let t=0,ends=0;
-  for(let i=0;i<parts.length;i++){
-    let a;try{a=await tts.generate(parts[i],{voice:'af_heart',speed:1})}catch(e){break}
-    if(me!==run)return;
-    const buf=actx.createBuffer(1,a.audio.length,a.sampling_rate);buf.copyToChannel(a.audio,0);
+  const chars=parts.map(x=>x.length),total=chars.reduce((a,b)=>a+b,0);
+  const ready=[];let doneChars=0,genSec=0,audSec=0,finished=false,started=false,t=0,left=parts.length;
+  const GAP=0.18;
+  function schedule(c){
+    const buf=actx.createBuffer(1,c.audio.length,c.sr);buf.copyToChannel(c.audio,0);
     const sn=actx.createBufferSource();sn.buffer=buf;sn.connect(actx.destination);
-    const now=actx.currentTime;if(t<now+0.05)t=now+0.05;
-    sn.start(t);t+=buf.duration+0.12;srcs.push(sn);ends++;
-    sn.onended=()=>{if(me===run&&--ends===0&&i===parts.length-1)stopTalking()};
-    if(i===0){lady.classList.add('talking');btn.textContent='■ Stop'}
+    sn.start(t);t+=buf.duration+GAP;srcs.push(sn);
+    sn.onended=()=>{if(me===run&&--left===0)stopTalking()};
   }
-  if(me===run&&!srcs.length)stopTalking();
+  function tryStart(){
+    if(started||me!==run)return;
+    const buffered=ready.reduce((a,c)=>a+c.audio.length/c.sr,0);
+    const rate=audSec?genSec/audSec:1.5;
+    const remainAudio=doneChars?(total-doneChars)/doneChars*audSec:99;
+    if(!finished&&buffered<remainAudio*rate+0.5)return;
+    started=true;t=actx.currentTime+0.1;ready.splice(0).forEach(schedule);
+    lady.classList.add('talking');btn.textContent='■ Stop';
+  }
+  const w=worker();
+  w.onmessage=e=>{const m=e.data;
+    if(m.type==='progress'){if(me===run&&!started)btn.textContent='Loading her voice… '+m.p+'%';return}
+    if(m.id!==me||me!==run)return;
+    if(m.type==='error'){stopTalking();btn.textContent='Voice didn’t load. Tap to try again';return}
+    if(m.type==='chunk'){doneChars+=chars[m.i];genSec+=m.ms/1000;audSec+=m.audio.length/m.sr;
+      if(btn.textContent.startsWith('Loading'))btn.textContent='Getting her report ready…';
+      if(started){if(t<actx.currentTime+0.05)t=actx.currentTime+0.05;schedule(m)}else{ready.push(m);tryStart()}}
+    if(m.type==='done'){finished=true;tryStart()}
+  };
+  w.postMessage({type:'speak',id:me,parts});
 };
 /* ---------- Moon ---------- */
 const MR=Math.PI/180,mn=x=>((x%360)+360)%360;
