@@ -371,7 +371,8 @@ function writeReport(d){
   parts.push(`Tomorrow looks ${sky(D.weather_code[1]).toLowerCase()}, with a high of ${r(D.temperature_2m_max[1])}.`);
   let w=1;for(let i=1;i<D.time.length;i++)if(D.temperature_2m_max[i]>D.temperature_2m_max[w])w=i;
   let wet=-1;for(let i=1;i<D.time.length;i++)if((D.precipitation_probability_max[i]??0)>=40&&(wet<0||D.precipitation_probability_max[i]>D.precipitation_probability_max[wet]))wet=i;
-  parts.push(`Looking ahead, the warmest day will be ${longDay(D.time[w])} at ${r(D.temperature_2m_max[w])} degrees`+(wet<0?', and the rest of the forecast stays mostly dry.':`, and ${longDay(D.time[wet])} brings the best chance of rain, at ${D.precipitation_probability_max[wet]} percent.`));
+  if(w===1)parts.push(wet<0?'Looking ahead, the rest of the forecast stays mostly dry.':`Looking ahead, ${longDay(D.time[wet])} brings the best chance of rain, at ${D.precipitation_probability_max[wet]} percent.`);
+  else parts.push(`Looking ahead, the warmest day will be ${longDay(D.time[w])} at ${r(D.temperature_2m_max[w])} degrees`+(wet<0?', and the rest of the forecast stays mostly dry.':`, and ${longDay(D.time[wet])} brings the best chance of rain, at ${D.precipitation_probability_max[wet]} percent.`));
   if(moonLine)parts.push(moonLine);
   parts.push(h<17?"That's your forecast. Have a wonderful day.":"That's your forecast. Have a lovely evening.");
   const text=parts.join(' ');
