@@ -390,8 +390,13 @@ self.onmessage=async e=>{const m=e.data;
   if(m.type==='cancel'){cur=0;return}
   cur=m.id;
   try{
-    if(!tts)tts=await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:'wasm',
-      progress_callback:p=>{if(p&&p.status==='progress'&&p.total>5e6)self.postMessage({type:'progress',p:Math.round(p.loaded/p.total*100)})}});
+    if(!tts){
+      const prog=p=>{if(p&&p.status==='progress'&&p.total>5e6)self.postMessage({type:'progress',p:Math.round(p.loaded/p.total*100)})};
+      let gpu=false;try{gpu=!!(self.navigator.gpu&&await self.navigator.gpu.requestAdapter())}catch(x){}
+      if(gpu){try{tts=await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'fp32',device:'webgpu',progress_callback:prog})}catch(x){tts=null}}
+      if(!tts)tts=await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:'wasm',progress_callback:prog});
+      self.postMessage({type:'engine',gpu:!!gpu&&tts.model&&true});
+    }
     for(let i=0;i<m.parts.length;i++){
       if(cur!==m.id)return;
       const t0=performance.now();
